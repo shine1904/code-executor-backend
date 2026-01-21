@@ -1,0 +1,40 @@
+
+
+services:
+  # Cơ sở dữ liệu PostgreSQL 
+  db:
+    image: postgres:15-alpine
+    container_name: edtronaut-db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: code_executor
+    ports:
+      - "5432:5432"
+
+  # Redis dùng làm Message Queue 
+  redis:
+    image: redis:7-alpine
+    container_name: edtronaut-redis
+    ports:
+      - "6379:6379"
+
+  # Ứng dụng NestJS [cite: 216]
+  app:
+    build: .
+    container_name: edtronaut-app
+    # Thêm dòng này vào dưới container_name hoặc environment
+    command: npm run start:fast 
+    volumes:
+      - .:/app
+      - /app/node_modules
+    # ... các phần còn lại giữ nguyên
+    ports:
+      - "3001:3000"
+    environment:
+      - DATABASE_URL=postgresql://user:password@db:5432/code_executor?schema=public
+      - REDIS_HOST=redis # Phải khớp với tên service 'redis' ở phía trên
+      - REDIS_PORT=6379
+    depends_on:
+      - db
+      - redis

@@ -1,0 +1,33 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model CodeSession {
+  id         String   @id @default(uuid()) // session_id [cite: 147]
+  language   String   // Ngôn ngữ lập trình [cite: 144]
+  sourceCode String   @default("") @map("source_code") // Mã nguồn phục vụ autosave [cite: 151]
+  status     String   @default("ACTIVE") // [cite: 148]
+  updatedAt  DateTime @updatedAt
+  executions Execution[]
+}
+
+model Execution {
+  id            String   @id @default(uuid()) // execution_id [cite: 168]
+  sessionId     String
+  status        String   // QUEUED, RUNNING, COMPLETED, FAILED, TIMEOUT [cite: 173-178]
+  stdout        String?  // [cite: 184]
+  stderr        String?  // [cite: 185]
+  executionTime Int?     @map("execution_time_ms") // [cite: 186]
+  createdAt     DateTime @default(now())
+  queuedAt      DateTime  @default(now())
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  session       CodeSession @relation(fields: [sessionId], references: [id])
+}

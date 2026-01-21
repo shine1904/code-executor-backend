@@ -1,0 +1,123 @@
+🚀 Code Executor Backend
+A robust NestJS-based service designed to execute code snippets asynchronously using a Redis-backed queue and PostgreSQL for persistent state management.
+
+🛠️ 1. Setup Instructions
+Prerequisites
+Docker & Docker Desktop installed.
+
+Crucial for Windows Users: Create a .wslconfig file in your User folder (C:\Users\<YourName>\.wslconfig) to limit resources, preventing Docker crashes:
+
+Ini, TOML
+
+[wsl2]
+memory=4GB
+processors=2
+After creating the file, run wsl --shutdown in PowerShell.
+
+Running the Project
+Clone and Navigate:
+
+Bash
+
+git clone 
+cd code-executor-backend
+Environment Setup:
+
+Bash
+
+cp .env.example .env
+Launch Containers:
+
+Bash
+
+docker-compose up -d --build
+Initialize Database: Wait for containers to be "Healthy", then run:
+
+Bash
+
+docker-compose exec app npx prisma db push
+Access the API at: http://localhost:3001
+
+🏗️ 2. Architecture
+End-to-End Flow
+Session Creation: User initializes a coding environment (POST /code-sessions).
+
+Autosave: The frontend periodically saves code via PATCH to ensure persistence.
+
+Queue Injection: When "Run" is triggered, the request is placed into BullMQ (Redis).
+
+Background Execution: A dedicated Worker picks up the job, executes the code with a 5s timeout, and saves the result.
+
+Polling: The client fetches the result using the execution ID.
+
+📚 3. API Documentation
+Please refer to the screenshots captured from Postman for visual verification of the system's performance and safety features.
+1. Create Session
+POST /code-sessions
+
+Payload: {"language": "python"}
+
+Response: {"id": "uuid", "language": "python"} 
+(code-executor-backend\Image\Create-session.png)
+
+2. Autosave Code
+PATCH /code-sessions/{id}
+
+Payload: {"source_code": "print('Hello World')"}
+(code-executor-backend\Image\Auto-save.png)
+
+3. Run Code
+POST /code-sessions/{id}/run
+
+Response: {"execution_id": "uuid", "status": "QUEUED"}(code-executor-backend\Image\Run-session.png)
+
+4. Get Status
+GET /executions/{id}
+
+Response: {"status": "COMPLETED", "stdout": "...", "executionTime": 120}
+
+Status Lifecycle: QUEUED → RUNNING → COMPLETED / FAILED / TIMEOUT.
+(code-executor-backend\Image\Finished-session.png)
+
+🧠 4. Design Decisions & Trade-offs
+BullMQ + Redis: Chosen to decouple execution from the API. This ensures the main server remains responsive even during heavy computation.
+
+Idempotency (Anti-Spam): Implemented a check to prevent multiple concurrent runs for the same session. If a job is already QUEUED or RUNNING, subsequent requests return 400 Bad Request.
+
+Timeout Safety: Forced 5000ms limit on all executions to prevent infinite loops from exhausting server resources.
+
+Trade-off (Simplicity vs. Security): Used child_process for execution to keep the setup simple for the home test. In production, this would be replaced by a more secure sandbox like gVisor.
+
+🧪 5. Test Results (Evidence)
+Please refer to the screenshots captured from Postman for visual verification of the system's performance and safety features.
+Anti-Spam (Idempotency) Test
+Successfully blocked duplicate execution requests to protect server resources. (Insert your spam-test.png here) ![Spam Test Result](code-executor-backend\Image\Spam-test.png)
+
+Timeout Safety Test
+The system correctly terminates infinite loops after 5 seconds. (Insert your timeout-test.png here) ![Timeout Test Result](code-executor-backend\Image\Timeout-test.png)
+💡 Future Improvements
+If I had more time, I would focus on the following areas to make the system production-ready:
+
+1. Robust Security & Sandboxing
+Container-based Isolation: Currently, code is executed using child_process. I would migrate to a more secure sandbox like gVisor or Firecracker to prevent any possibility of a "breakout" to the host system.
+
+Network Egress Control: Implement firewall rules to disable internet access for execution processes, preventing server misuse for unauthorized activities (e.g., DDoS or mining).
+
+2. Enhanced Observability & DX
+
+Real-time Communication: Implement WebSockets (Socket.io) to replace the current polling mechanism, providing users with instant feedback as soon as a job status changes.
+
+Centralized Logging & Metrics: Integrate tools like Prometheus and Grafana to monitor queue health, execution latency, and resource usage in real-time.
+
+3. Scalability & Resilience
+
+Distributed Worker Cluster: Configure the system to support horizontal scaling where workers can be deployed on separate machines, all consuming from the shared Redis cluster.
+
+
+Advanced Rate Limiting: Implement per-user or per-IP rate limiting (using @nestjs/throttler) to protect the API from excessive requests beyond simple idempotency checks.
+
+4. Comprehensive Testing (Bonus Goal)
+
+Automated Test Suite: Expand the existing manual testing with a full suite of Unit and Integration tests (using Jest) to achieve 80%+ code coverage, ensuring stability for future features.
+
+Chaos Engineering: Conduct failure scenario tests, such as simulating worker crashes or Redis disconnects, to verify the system's "Safe Reprocessing" capabilities.
